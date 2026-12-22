@@ -4920,6 +4920,7 @@ It's you, Briannah.`;
         /* ---- Photo Booth ---- */
         let boothFrame = 'polaroid';
         let boothCapturedURL = '';
+        let boothCapturedBlob = null;
 
         function renderPhotoBooth(el) {
             if (!el) return;
@@ -4959,7 +4960,7 @@ It's you, Briannah.`;
           ${boothCapturedURL ? `
             <div class="card" style="width:100%;max-width:340px;text-align:center;background:#FFFDFB;">
               <img src="${boothCapturedURL}" alt="Captured photo" style="width:100%;border-radius:10px;display:block;margin-bottom:10px;" />
-              <a class="btn btn-soft" href="${boothCapturedURL}" download="Briannah_PhotoBooth.png">Download Snapshot</a>
+              <button class="btn btn-soft" onclick="saveBoothPhoto()">Save Photo</button>
             </div>
           ` : ''}
         </div>
@@ -5040,6 +5041,52 @@ It's you, Briannah.`;
             renderPhotoBooth(document.getElementById('app-body-photobooth'));
         }
 
+        async function saveBoothPhoto() {
+            const status = document.getElementById('pb-status');
+            if (!boothCapturedBlob || !boothCapturedURL) {
+                if (status) status.textContent = 'The photo is not ready to save yet. Please capture it again.';
+                return;
+            }
+
+            const file = typeof File === 'undefined'
+                ? null
+                : new File([boothCapturedBlob], 'Briannah_PhotoBooth.png', { type: 'image/png' });
+            if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+                if (status) status.textContent = 'Choose Save Image or Save to Files in the share sheet.';
+                try {
+                    await navigator.share({ files: [file], title: 'Briannah Photo Booth' });
+                    const currentStatus = document.getElementById('pb-status');
+                    if (currentStatus) currentStatus.textContent = 'Photo shared.';
+                } catch (error) {
+                    if (error?.name !== 'AbortError') {
+                        const currentStatus = document.getElementById('pb-status');
+                        if (currentStatus) currentStatus.textContent = `Could not share the photo (${error?.name || 'unknown error'}). Long-press the photo preview and choose Save Image.`;
+                    }
+                }
+                return;
+            }
+
+            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+            if (isMobile) {
+                const photoWindow = window.open(boothCapturedURL, '_blank');
+                if (status) {
+                    status.textContent = photoWindow
+                        ? 'Photo opened in a new tab. Long-press it and choose Save Image or Download.'
+                        : 'Allow pop-ups for this site, then try saving the photo again.';
+                }
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = boothCapturedURL;
+            link.download = 'Briannah_PhotoBooth.png';
+            link.hidden = true;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            if (status) status.textContent = 'Photo download started.';
+        }
+
         function takeBoothSnap() {
             const v = document.getElementById('pb-video');
             const cd = document.getElementById('pb-countdown');
@@ -5084,8 +5131,17 @@ It's you, Briannah.`;
                     ctx.textAlign = 'center';
                     ctx.fillText('BRIANNAH OS — ' + new Date().toLocaleDateString(), 320, 514);
 
-                    boothCapturedURL = c.toDataURL('image/png');
-                    renderPhotoBooth(document.getElementById('app-body-photobooth'));
+                    c.toBlob((blob) => {
+                        if (!blob) {
+                            const status = document.getElementById('pb-status');
+                            if (status) status.textContent = 'Could not prepare the photo for saving. Please try another snapshot.';
+                            return;
+                        }
+                        if (boothCapturedURL.startsWith('blob:')) URL.revokeObjectURL(boothCapturedURL);
+                        boothCapturedBlob = blob;
+                        boothCapturedURL = URL.createObjectURL(blob);
+                        renderPhotoBooth(document.getElementById('app-body-photobooth'));
+                    }, 'image/png');
                 }
             }, 850);
         }
