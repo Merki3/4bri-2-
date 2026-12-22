@@ -4970,17 +4970,65 @@ It's you, Briannah.`;
             }
         }
 
+        let boothCameraStarting = false;
+
+        function boothCameraErrorMessage(error) {
+            switch (error?.name) {
+                case 'NotAllowedError':
+                case 'PermissionDeniedError':
+                    return 'Camera permission is blocked or was denied. Allow camera access for this site in your browser settings, then try again.';
+                case 'NotFoundError':
+                    return 'No camera was found on this device.';
+                case 'NotReadableError':
+                case 'TrackStartError':
+                    return 'The camera is already in use or unavailable. Close other apps using it and try again.';
+                case 'OverconstrainedError':
+                    return 'The front camera could not be selected. Check camera availability and try again.';
+                case 'SecurityError':
+                    return 'Camera access is blocked by browser security settings. Open this site over HTTPS and allow camera access.';
+                case 'AbortError':
+                    return 'Camera startup was interrupted. Please try again.';
+                default:
+                    return `Could not start the camera (${error?.name || 'unknown error'}). Check browser permissions and try again.`;
+            }
+        }
+
         async function startBoothCamera() {
-            const st = document.getElementById('pb-status');
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                if (st) st.textContent = 'Camera access is not supported in this browser or context.';
+            if (boothCameraStarting || window._boothStream) return;
+
+            const status = document.getElementById('pb-status');
+            if (!window.isSecureContext) {
+                if (status) status.textContent = 'Camera access requires HTTPS (or localhost). Open the live site over HTTPS and try again.';
                 return;
             }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                if (status) status.textContent = 'Camera access is not supported in this browser. Try the latest Safari or Chrome.';
+                return;
+            }
+
+            boothCameraStarting = true;
+            if (status) status.textContent = 'Waiting for camera permission…';
             try {
-                window._boothStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
-                renderPhotoBooth(document.getElementById('app-body-photobooth'));
-            } catch (err) {
-                if (st) st.textContent = 'Camera permission was declined or no camera was found.';
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'user' } },
+                    audio: false
+                });
+                const appBody = document.getElementById('app-body-photobooth');
+                if (!appBody) {
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
+                window._boothStream = stream;
+                renderPhotoBooth(appBody);
+            } catch (error) {
+                if (window._boothStream) {
+                    window._boothStream.getTracks().forEach(track => track.stop());
+                    window._boothStream = null;
+                }
+                const currentStatus = document.getElementById('pb-status');
+                if (currentStatus) currentStatus.textContent = boothCameraErrorMessage(error);
+            } finally {
+                boothCameraStarting = false;
             }
         }
 
