@@ -1574,7 +1574,15 @@
                 padding: 16px;
             }
         }
+
+        @media (max-width: 768px) {
+            #windows-root.has-open-window {
+                pointer-events: auto;
+            }
+        }
     </style>
+
+
 </head>
 
 <body data-theme="ivory">
@@ -2828,6 +2836,7 @@ It's you, Briannah.`;
             closeAllPopovers();
             if (openWindows[appId]) {
                 openWindows[appId].el.classList.remove('minimized');
+                updateWindowsRootInteractivity();
                 focusWin(appId);
                 return;
             }
@@ -2865,18 +2874,28 @@ It's you, Briannah.`;
             attachDrag(win, win.querySelector('.win-header'));
             document.getElementById('windows-root').appendChild(win);
             openWindows[appId] = { el: win, app };
+            updateWindowsRootInteractivity();
             renderDockRunning(appId);
             mountApp(appId, document.getElementById(`app-body-${appId}`));
         }
 
+        function updateWindowsRootInteractivity() {
+            const hasVisibleWindow = Object.values(openWindows)
+                .some(({ el }) => !el.classList.contains('minimized'));
+            document.getElementById('windows-root').classList.toggle('has-open-window', hasVisibleWindow);
+        }
+
         function focusWin(id) {
             if (!openWindows[id]) return;
-            openWindows[id].el.style.zIndex = ++zTop;
+            const win = openWindows[id].el;
+            if (Number(win.style.zIndex) === zTop) return;
+            win.style.zIndex = ++zTop;
             renderDockRunning(id);
         }
         function minWin(id) {
             if (!openWindows[id]) return;
             openWindows[id].el.classList.add('minimized');
+            updateWindowsRootInteractivity();
             renderDockRunning();
         }
         function maxWin(id) {
@@ -2892,6 +2911,7 @@ It's you, Briannah.`;
             if (id === 'minigames' && window._catchLoop) cancelAnimationFrame(window._catchLoop);
             openWindows[id].el.remove();
             delete openWindows[id];
+            updateWindowsRootInteractivity();
             renderDockRunning();
         }
 
